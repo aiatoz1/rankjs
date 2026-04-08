@@ -1,0 +1,121 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                   String   @id @default(cuid())
+  email                String   @unique
+  name                 String?
+  role                 String   @default("user")
+  plan                 String   @default("trial")
+  creditsUsed          Int      @default(0)
+  creditsLimit         Int      @default(1)
+  creditsReset         DateTime @default(now())
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  audits         Audit[]
+  fixes          Fix[]
+  domainSettings DomainSettings[]
+
+  // NextAuth
+  accounts Account[]
+  sessions Session[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+  @@unique([identifier, token])
+}
+
+model Audit {
+  id               String   @id @default(cuid())
+  userId           String
+  url              String
+  builder          String   @default("lovable")
+  pageType         String   @default("homepage")
+  focusTopic       String?
+  brandName        String?
+  score            Int
+  categoryScores   Json
+  rawData          Json
+  isSPA            Boolean  @default(false)
+  isParked         Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  user             User     @relation(fields: [userId], references: [id])
+  fixes            Fix[]
+
+  // Self-referential for verification
+  verifications    Audit[]  @relation("verification")
+  verificationOf   Audit?   @relation("verification", fields: [verificationOfId], references: [id])
+  verificationOfId String?
+}
+
+model Fix {
+  id          String   @id @default(cuid())
+  userId      String
+  auditId     String
+  outputJson  Json
+  outputText  String   @db.Text
+  cachedAt    DateTime @default(now())
+  regenerated Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id])
+  audit Audit @relation(fields: [auditId], references: [id])
+}
+
+model DomainSettings {
+  id              String   @id @default(cuid())
+  userId          String
+  domain          String
+  brandName       String?
+  primaryTopic    String?
+  secondaryTopic  String?
+  targetLocation  String?
+  tone            String   @default("professional")
+  audience        String   @default("consumers")
+  canonicalFormat String   @default("www")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, domain])
+}
